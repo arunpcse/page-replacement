@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Page Replacement Simulator — OS Project</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0f14;
+    --bg2: #13161e;
+    --bg3: #1a1e2a;
+    --bg4: #21273a;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.13);
+    --text: #e8eaf0;
+    --text2: #8892aa;
+    --text3: #4e5a72;
+    --blue: #4a9eff;
+    --blue-dim: rgba(74,158,255,0.12);
+    --green: #3ecf8e;
+    --green-dim: rgba(62,207,142,0.12);
+    --red: #ff6b6b;
+    --red-dim: rgba(255,107,107,0.12);
+    --amber: #f59e0b;
+    --amber-dim: rgba(245,158,11,0.12);
+    --purple: #a78bfa;
+    --purple-dim: rgba(167,139,250,0.12);
+    --teal: #2dd4bf;
+    --teal-dim: rgba(45,212,191,0.12);
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+
+  /* ── NAV ── */
+  nav {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(13,15,20,0.92);
+    backdrop-filter: blur(16px);
+    border-bottom: 0.5px solid var(--border);
+    padding: 0 2rem;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 56px;
+  }
+  .nav-brand { display: flex; align-items: center; gap: 10px; }
+  .nav-brand .icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--blue), var(--purple));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .nav-brand h1 { font-size: 15px; font-weight: 700; color: var(--text); }
+  .nav-brand span { font-size: 11px; color: var(--text2); font-family: var(--mono); }
+  .nav-links { display: flex; gap: 4px; }
+  .nav-link {
+    padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 600;
+    cursor: pointer; color: var(--text2); transition: all 0.15s; border: none;
+    background: none;
+  }
+  .nav-link:hover { background: var(--bg3); color: var(--text); }
+  .nav-link.active { background: var(--bg3); color: var(--blue); }
+
+  /* ── HERO ── */
+  .hero {
+    padding: 4rem 2rem 3rem;
+    text-align: center;
+    border-bottom: 0.5px solid var(--border);
+    position: relative; overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute; top: -60px; left: 50%; transform: translateX(-50%);
+    width: 600px; height: 300px;
+    background: radial-gradient(ellipse, rgba(74,158,255,0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--blue-dim); border: 0.5px solid rgba(74,158,255,0.3);
+    color: var(--blue); font-size: 11px; font-family: var(--mono);
+    padding: 4px 12px; border-radius: 20px; margin-bottom: 1.5rem;
+  }
+  .hero-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.4} }
+  .hero h2 { font-size: clamp(28px, 5vw, 48px); font-weight: 800; line-height: 1.1; margin-bottom: 0.75rem; }
+  .hero h2 span { background: linear-gradient(135deg, var(--blue), var(--purple)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .hero p { font-size: 15px; color: var(--text2); max-width: 560px; margin: 0 auto 2rem; }
+  .hero-stats {
+    display: flex; justify-content: center; gap: 3rem;
+  }
+  .h-stat .val { font-size: 28px; font-weight: 800; color: var(--text); font-family: var(--mono); }
+  .h-stat .lbl { font-size: 11px; color: var(--text3); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; margin-top: 2px; }
+
+  /* ── MAIN LAYOUT ── */
+  .main { max-width: 1200px; margin: 0 auto; padding: 2.5rem 2rem; }
+  .section { margin-bottom: 3rem; }
+  .section-header { display: flex; align-items: center; gap: 10px; margin-bottom: 1.5rem; }
+  .section-num { width: 28px; height: 28px; border-radius: 50%; background: var(--blue-dim); border: 0.5px solid rgba(74,158,255,0.3); color: var(--blue); font-size: 12px; font-weight: 700; font-family: var(--mono); display: flex; align-items: center; justify-content: center; }
+  .section-header h3 { font-size: 16px; font-weight: 700; }
+
+  /* ── CARDS ── */
+  .card {
+    background: var(--bg2); border: 0.5px solid var(--border);
+    border-radius: 14px; padding: 1.5rem;
+  }
+  .card-sm {
+    background: var(--bg3); border: 0.5px solid var(--border);
+    border-radius: 10px; padding: 1rem 1.25rem;
+  }
+
+  /* ── CONTROLS ── */
+  .controls-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  .ctrl label { display: block; font-size: 11px; font-weight: 600; color: var(--text2); letter-spacing: 0.07em; text-transform: uppercase; margin-bottom: 6px; }
+  .ctrl input, .ctrl select {
+    width: 100%; padding: 10px 14px;
+    background: var(--bg3); border: 0.5px solid var(--border2);
+    border-radius: 8px; color: var(--text); font-family: var(--mono); font-size: 14px;
+    outline: none; transition: border-color 0.15s;
+    appearance: none;
+  }
+  .ctrl input:focus, .ctrl select:focus { border-color: var(--blue); }
+  .ctrl select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238892aa' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; cursor: pointer; }
+
+  .ref-ctrl { margin-bottom: 1.25rem; }
+  .ref-ctrl label { display: block; font-size: 11px; font-weight: 600; color: var(--text2); letter-spacing: 0.07em; text-transform: uppercase; margin-bottom: 6px; }
+  .ref-ctrl input { width: 100%; padding: 10px 14px; background: var(--bg3); border: 0.5px solid var(--border2); border-radius: 8px; color: var(--text); font-family: var(--mono); font-size: 14px; outline: none; transition: border-color 0.15s; }
+  .ref-ctrl input:focus { border-color: var(--blue); }
+
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    padding: 10px 20px; border-radius: 8px; font-family: var(--sans); font-size: 13px; font-weight: 700;
+    cursor: pointer; border: 0.5px solid var(--border2); color: var(--text2);
+    background: var(--bg3); transition: all 0.15s; white-space: nowrap;
+  }
+  .btn:hover { background: var(--bg4); color: var(--text); border-color: var(--border2); }
+  .btn.btn-primary { background: var(--blue); border-color: var(--blue); color: #0d1520; }
+  .btn.btn-primary:hover { background: #6bb5ff; }
+  .btn.btn-compare { background: var(--green-dim); border-color: rgba(62,207,142,0.3); color: var(--green); }
+  .btn.btn-compare:hover { background: rgba(62,207,142,0.2); }
+  .btn.btn-danger { background: var(--red-dim); border-color: rgba(255,107,107,0.3); color: var(--red); }
+
+  /* ── ALGO THEORY CARDS ── */
+  .algo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px,1fr)); gap: 1rem; }
+  .algo-card {
+    background: var(--bg2); border: 0.5px solid var(--border);
+    border-radius: 12px; padding: 1.25rem;
+    transition: border-color 0.2s;
+  }
+  .algo-card:hover { border-color: var(--border2); }
+  .algo-card .algo-icon { font-size: 20px; margin-bottom: 0.75rem; }
+  .algo-card h4 { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .algo-card .algo-tag { font-size: 10px; font-family: var(--mono); color: var(--text3); background: var(--bg3); border-radius: 4px; padding: 2px 8px; display: inline-block; margin-bottom: 8px; }
+  .algo-card p { font-size: 12px; color: var(--text2); line-height: 1.6; }
+  .algo-card.blue { border-color: rgba(74,158,255,0.2); }
+  .algo-card.blue h4 { color: var(--blue); }
+  .algo-card.green { border-color: rgba(62,207,142,0.2); }
+  .algo-card.green h4 { color: var(--green); }
+  .algo-card.purple { border-color: rgba(167,139,250,0.2); }
+  .algo-card.purple h4 { color: var(--purple); }
+  .algo-card.amber { border-color: rgba(245,158,11,0.2); }
+  .algo-card.amber h4 { color: var(--amber); }
+
+  /* ── STATS ── */
+  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 1.5rem; }
+  .stat-box { background: var(--bg3); border-radius: 10px; padding: 14px; }
+  .stat-box .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text3); font-weight: 600; margin-bottom: 4px; }
+  .stat-box .val { font-size: 26px; font-weight: 800; font-family: var(--mono); }
+  .stat-box.fault .val { color: var(--red); }
+  .stat-box.hit .val { color: var(--green); }
+  .stat-box.rate .val { color: var(--blue); }
+  .stat-box.eff .val { color: var(--purple); }
+
+  /* ── SIM TABLE ── */
+  .table-wrap { overflow-x: auto; border-radius: 10px; border: 0.5px solid var(--border); }
+  table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 12px; }
+  thead th {
+    padding: 10px 12px; text-align: center; font-size: 10px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.07em; color: var(--text3);
+    background: var(--bg3); border-bottom: 0.5px solid var(--border); white-space: nowrap;
+  }
+  tbody td { padding: 7px 12px; text-align: center; border-bottom: 0.5px solid var(--border); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: var(--bg3); }
+  .td-step { color: var(--text3); font-size: 10px; }
+  .td-page { font-weight: 700; font-size: 14px; }
+  .td-frame { color: var(--text2); }
+  .td-frame.new { color: var(--blue); font-weight: 700; }
+  .td-frame.empty { color: var(--text3); }
+  .td-fault { color: var(--red); font-weight: 700; background: var(--red-dim); border-radius: 4px; padding: 3px 8px; }
+  .td-hit { color: var(--green); font-weight: 700; background: var(--green-dim); border-radius: 4px; padding: 3px 8px; }
+
+  /* ── COMPARE TABLE ── */
+  .cmp-table-wrap { overflow-x: auto; border-radius: 10px; border: 0.5px solid var(--border); margin-bottom: 1.5rem; }
+  .cmp-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .cmp-table thead th { padding: 12px 16px; text-align: left; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text3); background: var(--bg3); border-bottom: 0.5px solid var(--border); }
+  .cmp-table tbody td { padding: 12px 16px; border-bottom: 0.5px solid var(--border); font-family: var(--mono); }
+  .cmp-table tbody tr:last-child td { border-bottom: none; }
+  .cmp-table .best { color: var(--green); font-weight: 700; }
+  .cmp-table .worst { color: var(--red); }
+  .cmp-table tr.winner-row td { background: rgba(62,207,142,0.05); }
+  .badge-best { background: var(--green-dim); color: var(--green); border: 0.5px solid rgba(62,207,142,0.3); font-size: 11px; padding: 2px 10px; border-radius: 20px; font-family: var(--sans); font-weight: 700; }
+  .badge-worst { background: var(--red-dim); color: var(--red); border: 0.5px solid rgba(255,107,107,0.3); font-size: 11px; padding: 2px 10px; border-radius: 20px; font-family: var(--sans); font-weight: 700; }
+
+  /* ── CHART ── */
+  .chart-container { position: relative; height: 280px; }
+  .chart-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+  .chart-legend span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text2); }
+  .leg-sq { width: 10px; height: 10px; border-radius: 3px; }
+
+  /* ── STEP VISUALIZER ── */
+  .viz-wrap { overflow-x: auto; padding-bottom: 8px; }
+  .viz-scroll { display: flex; gap: 6px; min-width: max-content; }
+  .viz-step {
+    flex-shrink: 0; width: 72px;
+    background: var(--bg3); border: 0.5px solid var(--border);
+    border-radius: 8px; overflow: hidden; cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .viz-step.fault-step { border-color: rgba(255,107,107,0.4); }
+  .viz-step.hit-step { border-color: rgba(62,207,142,0.3); }
+  .viz-step:hover { border-color: var(--blue); }
+  .viz-step .step-header {
+    padding: 4px; text-align: center; font-family: var(--mono); font-size: 11px; font-weight: 700;
+  }
+  .viz-step.fault-step .step-header { background: var(--red-dim); color: var(--red); }
+  .viz-step.hit-step .step-header { background: var(--green-dim); color: var(--green); }
+  .viz-step .frames-col { padding: 4px; }
+  .frame-slot {
+    height: 28px; border-radius: 4px; margin-bottom: 3px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    background: var(--bg4);
+  }
+  .frame-slot.occupied { background: var(--bg4); color: var(--text2); }
+  .frame-slot.new-page { background: rgba(74,158,255,0.2); color: var(--blue); border: 0.5px solid rgba(74,158,255,0.4); }
+  .frame-slot.empty { background: transparent; color: var(--text3); }
+
+
+  /* ── ABOUT ── */
+  .about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  .about-item { display: flex; gap: 12px; }
+  .about-icon { width: 36px; height: 36px; flex-shrink: 0; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .about-item h5 { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  .about-item p { font-size: 12px; color: var(--text2); line-height: 1.6; }
+
+  /* ── EMPTY / LOADING ── */
+  .empty { padding: 3rem 2rem; text-align: center; color: var(--text3); font-size: 14px; }
+  .empty .emoji { font-size: 32px; margin-bottom: 0.75rem; }
+
+  /* ── RESULT HEADER ── */
+  .result-header { display: flex; align-items: center; gap: 10px; margin-bottom: 1.25rem; }
+  .result-algo-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 700;
+    font-family: var(--mono);
+  }
+  .result-algo-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .result-meta { font-size: 12px; color: var(--text3); }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 700px) {
+    nav { padding: 0 1rem; }
+    .nav-links { display: none; }
+    .main { padding: 1.5rem 1rem; }
+    .controls-grid { grid-template-columns: 1fr 1fr; }
+    .stats-row { grid-template-columns: 1fr 1fr; }
+    .about-grid { grid-template-columns: 1fr; }
+    .hero-stats { gap: 1.5rem; }
+    .hero { padding: 2.5rem 1rem 2rem; }
+  }
+
+  /* ── TABS ── */
+  .tabs { display: flex; gap: 4px; margin-bottom: 1.5rem; border-bottom: 0.5px solid var(--border); padding-bottom: 0; }
+  .tab-btn {
+    padding: 8px 18px; font-size: 13px; font-weight: 700; cursor: pointer;
+    border: none; background: none; color: var(--text3); border-bottom: 2px solid transparent;
+    margin-bottom: -0.5px; transition: all 0.15s; font-family: var(--sans);
+  }
+  .tab-btn:hover { color: var(--text2); }
+  .tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-brand">
+    <div class="icon">🖥</div>
+    <div>
+      <h1>PageSim</h1>
+    </div>
+  </div>
+  <div class="nav-links">
+    <button class="nav-link active" onclick="scrollTo(0,0)">Simulator</button>
+    <button class="nav-link" onclick="document.getElementById('theory').scrollIntoView({behavior:'smooth'})">Theory</button>
+    <button class="nav-link" onclick="document.getElementById('about').scrollIntoView({behavior:'smooth'})">About</button>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-badge">Operating Systems Project</div>
+  <h2>Page Replacement<br/><span>Algorithm Simulator</span></h2>
+  <p>Simulate and compare FIFO, LRU, Optimal, and LFU page replacement algorithms with real-time visualization.</p>
+  <div class="hero-stats">
+    <div class="h-stat"><div class="val">4</div><div class="lbl">Algorithms</div></div>
+    <div class="h-stat"><div class="val">∞</div><div class="lbl">Reference Strings</div></div>
+    <div class="h-stat"><div class="val">Live</div><div class="lbl">Visualization</div></div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- SIMULATOR SECTION -->
+  <div class="section" id="simulator">
+    <div class="section-header">
+      <div class="section-num">1</div>
+      <h3>Configure Simulation</h3>
+    </div>
+    <div class="card">
+      <div class="controls-grid">
+        <div class="ctrl">
+          <label>Number of Frames</label>
+          <input type="number" id="frames" value="3" min="1" max="8" />
+        </div>
+        <div class="ctrl">
+          <label>Algorithm</label>
+          <select id="algo">
+            <option value="fifo">FIFO — First In First Out</option>
+            <option value="lru">LRU — Least Recently Used</option>
+            <option value="optimal">Optimal Page Replacement</option>
+            <option value="lfu">LFU — Least Frequently Used</option>
+          </select>
+        </div>
+        <div class="ctrl">
+          <label>Preset Examples</label>
+          <select id="preset" onchange="applyPreset()">
+            <option value="">— Choose preset —</option>
+            <option value="7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1">Classic (20 pages)</option>
+            <option value="1 2 3 4 1 2 5 1 2 3 4 5">Thrashing Example</option>
+            <option value="0 1 2 3 0 1 4 0 1 2 3 4">Belady's Anomaly</option>
+            <option value="2 3 2 1 5 2 4 5 3 2 5 2">LRU Demo</option>
+          </select>
+        </div>
+      </div>
+      <div class="ref-ctrl">
+        <label>Page Reference String <span style="color:var(--text3);text-transform:none;font-weight:400;font-family:var(--mono);font-size:11px;">(space-separated integers)</span></label>
+        <input type="text" id="refstr" value="7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1" placeholder="e.g.  7 0 1 2 0 3 0 4 2 3" />
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="runSim()">▶ Run Simulation</button>
+        <button class="btn btn-compare" onclick="runCompare()">⇄ Compare All</button>
+        <button class="btn" onclick="genRandom()">⟳ Random String</button>
+        <button class="btn btn-danger" onclick="clearOutput()">✕ Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- OUTPUT -->
+  <div id="output"></div>
+
+  <!-- THEORY SECTION -->
+  <div class="section" id="theory">
+    <div class="section-header">
+      <div class="section-num">2</div>
+      <h3>Algorithm Theory</h3>
+    </div>
+    <div class="algo-grid">
+      <div class="algo-card blue">
+        <div class="algo-icon">📥</div>
+        <h4>FIFO</h4>
+        <div class="algo-tag">First In First Out</div>
+        <p>Replaces the page that has been in memory the longest. Simple to implement using a queue. Can suffer from Belady's Anomaly — more frames may cause more faults.</p>
+      </div>
+      <div class="algo-card green">
+        <div class="algo-icon">🕐</div>
+        <h4>LRU</h4>
+        <div class="algo-tag">Least Recently Used</div>
+        <p>Replaces the page that hasn't been used for the longest time. Based on temporal locality — recently used pages are likely to be used again soon.</p>
+      </div>
+      <div class="algo-card purple">
+        <div class="algo-icon">🔮</div>
+        <h4>Optimal</h4>
+        <div class="algo-tag">Bélády's Algorithm</div>
+        <p>Replaces the page that won't be used for the longest time in the future. Theoretically optimal — gives minimum page faults, but requires future knowledge.</p>
+      </div>
+      <div class="algo-card amber">
+        <div class="algo-icon">📊</div>
+        <h4>LFU</h4>
+        <div class="algo-tag">Least Frequently Used</div>
+        <p>Replaces the page with the lowest access count. Pages accessed often are kept. Ties broken by recency. Good for non-uniform access patterns.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ABOUT SECTION -->
+  <div class="section" id="about">
+    <div class="section-header">
+      <div class="section-num">3</div>
+      <h3>How Page Replacement Works</h3>
+    </div>
+    <div class="card">
+      <div class="about-grid">
+        <div class="about-item">
+          <div class="about-icon" style="background:var(--blue-dim);">🧠</div>
+          <div>
+            <h5>Virtual Memory</h5>
+            <p>OS uses disk as an extension of RAM, allowing programs larger than physical memory to run by loading pages on demand.</p>
+          </div>
+        </div>
+        <div class="about-item">
+          <div class="about-icon" style="background:var(--red-dim);">💥</div>
+          <div>
+            <h5>Page Fault</h5>
+            <p>When a process accesses a page not in RAM, a page fault occurs. The OS must load it from disk — this is expensive.</p>
+          </div>
+        </div>
+        <div class="about-item">
+          <div class="about-icon" style="background:var(--green-dim);">🔄</div>
+          <div>
+            <h5>Page Replacement</h5>
+            <p>If RAM is full during a page fault, the OS must evict a page. The algorithm chosen determines which page is removed.</p>
+          </div>
+        </div>
+        <div class="about-item">
+          <div class="about-icon" style="background:var(--purple-dim);">📈</div>
+          <div>
+            <h5>Goal: Minimize Faults</h5>
+            <p>Fewer page faults = faster programs. The best algorithm picks the page least likely to be needed again soon.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end main -->
+
+<script>
+// ═══════════════════════════════════════
+// ALGORITHMS
+// ═══════════════════════════════════════
+
+function fifo(pages, n) {
+  let frames = [], queue = [], steps = [];
+  let faults = 0, hits = 0;
+  for (let i = 0; i < pages.length; i++) {
+    let p = pages[i], fault = false, replaced = null;
+    if (frames.includes(p)) { hits++; }
+    else {
+      fault = true; faults++;
+      if (frames.length < n) { frames.push(p); }
+      else { replaced = queue[0]; frames[frames.indexOf(replaced)] = p; queue.shift(); }
+      queue.push(p);
+    }
+    steps.push({ page: p, frames: [...frames], fault, replaced });
+  }
+  return { steps, faults, hits };
+}
+
+function lru(pages, n) {
+  let frames = [], recent = [], steps = [];
+  let faults = 0, hits = 0;
+  for (let i = 0; i < pages.length; i++) {
+    let p = pages[i], fault = false, replaced = null;
+    if (frames.includes(p)) { hits++; recent = recent.filter(x => x !== p); recent.push(p); }
+    else {
+      fault = true; faults++;
+      if (frames.length < n) { frames.push(p); recent.push(p); }
+      else { replaced = recent[0]; frames[frames.indexOf(replaced)] = p; recent.shift(); recent.push(p); }
+    }
+    steps.push({ page: p, frames: [...frames], fault, replaced });
+  }
+  return { steps, faults, hits };
+}
+
+function optimal(pages, n) {
+  let frames = [], steps = [];
+  let faults = 0, hits = 0;
+  for (let i = 0; i < pages.length; i++) {
+    let p = pages[i], fault = false, replaced = null;
+    if (frames.includes(p)) { hits++; }
+    else {
+      fault = true; faults++;
+      if (frames.length < n) { frames.push(p); }
+      else {
+        let farthest = -1, victim = frames[0];
+        for (let f of frames) {
+          let nxt = pages.indexOf(f, i+1);
+          if (nxt === -1) { victim = f; break; }
+          if (nxt > farthest) { farthest = nxt; victim = f; }
+        }
+        replaced = victim;
+        frames[frames.indexOf(victim)] = p;
+      }
+    }
+    steps.push({ page: p, frames: [...frames], fault, replaced });
+  }
+  return { steps, faults, hits };
+}
+
+function lfu(pages, n) {
+  let frames = [], freq = {}, recency = {}, steps = [];
+  let faults = 0, hits = 0, t = 0;
+  for (let i = 0; i < pages.length; i++) {
+    let p = pages[i], fault = false, replaced = null;
+    freq[p] = (freq[p] || 0);
+    if (frames.includes(p)) { hits++; freq[p]++; recency[p] = t++; }
+    else {
+      fault = true; faults++;
+      freq[p]++;  recency[p] = t++;
+      if (frames.length < n) { frames.push(p); }
+      else {
+        let minF = Math.min(...frames.map(f => freq[f]));
+        let cands = frames.filter(f => freq[f] === minF);
+        let victim = cands.reduce((a,b) => recency[a] < recency[b] ? a : b);
+        replaced = victim;
+        frames[frames.indexOf(victim)] = p;
+      }
+    }
+    steps.push({ page: p, frames: [...frames], fault, replaced });
+  }
+  return { steps, faults, hits };
+}
+
+function runAlgo(name, pages, n) {
+  switch(name) {
+    case 'fifo': return fifo(pages, n);
+    case 'lru': return lru(pages, n);
+    case 'optimal': return optimal(pages, n);
+    case 'lfu': return lfu(pages, n);
+  }
+}
+
+const ALGOS = ['fifo','lru','optimal','lfu'];
+const ALGO_NAMES = { fifo:'FIFO', lru:'LRU', optimal:'Optimal', lfu:'LFU' };
+const ALGO_COLORS = { fifo:'#4a9eff', lru:'#3ecf8e', optimal:'#a78bfa', lfu:'#f59e0b' };
+const ALGO_BG = { fifo:'rgba(74,158,255,0.12)', lru:'rgba(62,207,142,0.12)', optimal:'rgba(167,139,250,0.12)', lfu:'rgba(245,158,11,0.12)' };
+
+// ═══════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════
+
+function parseRef() { return document.getElementById('refstr').value.trim().split(/\s+/).map(Number).filter(n => !isNaN(n) && n >= 0); }
+function getFrames() { return Math.max(1, Math.min(8, parseInt(document.getElementById('frames').value) || 3)); }
+
+function applyPreset() {
+  const v = document.getElementById('preset').value;
+  if (v) document.getElementById('refstr').value = v;
+  document.getElementById('preset').value = '';
+}
+
+function genRandom() {
+  const len = 15 + Math.floor(Math.random()*10);
+  const max = 3 + Math.floor(Math.random()*5);
+  const s = Array.from({length: len}, () => Math.floor(Math.random()*(max+1)));
+  document.getElementById('refstr').value = s.join(' ');
+}
+
+function clearOutput() { document.getElementById('output').innerHTML = ''; }
+
+// ═══════════════════════════════════════
+// RENDER STEP TABLE
+// ═══════════════════════════════════════
+
+function renderTable(result, nFrames) {
+  let rows = result.steps.map((s, idx) => {
+    let frameCells = '';
+    for (let i = 0; i < nFrames; i++) {
+      const v = s.frames[i];
+      if (v === undefined) frameCells += `<td class="td-frame empty">—</td>`;
+      else if (s.fault && v === s.page) frameCells += `<td class="td-frame new">${v}</td>`;
+      else frameCells += `<td class="td-frame">${v}</td>`;
+    }
+    return `<tr>
+      <td class="td-step">${idx+1}</td>
+      <td class="td-page">${s.page}</td>
+      ${frameCells}
+      <td>${s.fault ? '<span class="td-fault">FAULT</span>' : '<span class="td-hit">HIT</span>'}</td>
+    </tr>`;
+  }).join('');
+
+  let frameHeaders = '';
+  for (let i = 0; i < nFrames; i++) frameHeaders += `<th>Frame ${i+1}</th>`;
+
+  return `<div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Page</th>${frameHeaders}<th>Status</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>`;
+}
+
+// ═══════════════════════════════════════
+// RENDER VISUAL FRAMES
+// ═══════════════════════════════════════
+
+function renderVisual(result, nFrames) {
+  const steps = result.steps;
+  let html = `<div class="viz-wrap"><div class="viz-scroll">`;
+  steps.forEach((s, i) => {
+    const cls = s.fault ? 'fault-step' : 'hit-step';
+    let slots = '';
+    for (let f = 0; f < nFrames; f++) {
+      const v = s.frames[f];
+      if (v === undefined) slots += `<div class="frame-slot empty">—</div>`;
+      else if (s.fault && v === s.page) slots += `<div class="frame-slot new-page">${v}</div>`;
+      else slots += `<div class="frame-slot occupied">${v}</div>`;
+    }
+    html += `<div class="viz-step ${cls}">
+      <div class="step-header">${s.page}</div>
+      <div class="frames-col">${slots}</div>
+    </div>`;
+  });
+  html += `</div></div>`;
+  return html;
+}
+
+// ═══════════════════════════════════════
+// RUN SINGLE SIMULATION
+// ═══════════════════════════════════════
+
+function runSim() {
+  const pages = parseRef(), nFrames = getFrames();
+  if (!pages.length) { alert('Please enter a valid page reference string.'); return; }
+  const algo = document.getElementById('algo').value;
+  const result = runAlgo(algo, pages, nFrames);
+  const hitRate = Math.round((result.hits / pages.length) * 100);
+  const eff = 100 - Math.round((result.faults / pages.length) * 100);
+  const color = ALGO_COLORS[algo];
+  const bg = ALGO_BG[algo];
+
+  const html = `
+  <div class="section">
+    <div class="result-header">
+      <span class="result-algo-badge" style="background:${bg};border:0.5px solid ${color}44;color:${color};">
+        <span class="result-algo-dot" style="background:${color}"></span>
+        ${ALGO_NAMES[algo]}
+      </span>
+      <span class="result-meta">${pages.length} page references &nbsp;·&nbsp; ${nFrames} frames</span>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-box fault"><div class="lbl">Page Faults</div><div class="val">${result.faults}</div></div>
+      <div class="stat-box hit"><div class="lbl">Page Hits</div><div class="val">${result.hits}</div></div>
+      <div class="stat-box rate"><div class="lbl">Hit Rate</div><div class="val">${hitRate}%</div></div>
+      <div class="stat-box eff"><div class="lbl">Efficiency</div><div class="val">${eff}%</div></div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab(this,'tab-visual')">Frame Visualizer</button>
+      <button class="tab-btn" onclick="switchTab(this,'tab-table')">Step Table</button>
+    </div>
+
+    <div class="tab-pane active" id="tab-visual">
+      <p style="font-size:12px;color:var(--text3);margin-bottom:12px;">
+        <span style="color:var(--blue);font-weight:700;">Blue</span> = new page loaded &nbsp;|&nbsp;
+        <span style="color:var(--red);font-weight:700;">Red header</span> = fault &nbsp;|&nbsp;
+        <span style="color:var(--green);font-weight:700;">Green header</span> = hit
+      </p>
+      ${renderVisual(result, nFrames)}
+    </div>
+    <div class="tab-pane" id="tab-table">
+      ${renderTable(result, nFrames)}
+    </div>
+  </div>`;
+
+  document.getElementById('output').innerHTML = html;
+}
+
+function switchTab(btn, paneId) {
+  btn.closest('.section').querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.closest('.section').querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById(paneId).classList.add('active');
+}
+
+// ═══════════════════════════════════════
+// RUN COMPARISON
+// ═══════════════════════════════════════
+
+let cmpChart = null;
+function runCompare() {
+  const pages = parseRef(), nFrames = getFrames();
+  if (!pages.length) { alert('Please enter a valid page reference string.'); return; }
+
+  const results = {};
+  ALGOS.forEach(a => results[a] = runAlgo(a, pages, nFrames));
+  const faultCounts = ALGOS.map(a => results[a].faults);
+  const minF = Math.min(...faultCounts), maxF = Math.max(...faultCounts);
+
+  const rows = ALGOS.map(a => {
+    const r = results[a], rate = Math.round((r.hits / pages.length)*100);
+    const isWin = r.faults === minF, isLoss = r.faults === maxF && maxF !== minF;
+    return `<tr class="${isWin ? 'winner-row' : ''}">
+      <td><span style="display:inline-flex;align-items:center;gap:8px;">
+        <span style="width:8px;height:8px;border-radius:50%;background:${ALGO_COLORS[a]};flex-shrink:0;display:inline-block;"></span>
+        <strong style="color:${ALGO_COLORS[a]}">${ALGO_NAMES[a]}</strong>
+      </span></td>
+      <td class="${isWin ? 'best' : isLoss ? 'worst' : ''}">${r.faults}</td>
+      <td>${r.hits}</td>
+      <td>${rate}%</td>
+      <td>${isWin ? '<span class="badge-best">★ Best</span>' : isLoss ? '<span class="badge-worst">Worst</span>' : '—'}</td>
+    </tr>`;
+  }).join('');
+
+  const html = `
+  <div class="section">
+    <div class="section-header">
+      <div class="section-num" style="background:var(--green-dim);border-color:rgba(62,207,142,0.3);color:var(--green);">⇄</div>
+      <h3>Algorithm Comparison — ${pages.length} references, ${nFrames} frames</h3>
+    </div>
+    <div class="cmp-table-wrap">
+      <table class="cmp-table">
+        <thead><tr><th>Algorithm</th><th>Page Faults</th><th>Page Hits</th><th>Hit Rate</th><th>Result</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="chart-legend">
+        ${ALGOS.map(a=>`<span><span class="leg-sq" style="background:${ALGO_COLORS[a]}"></span>${ALGO_NAMES[a]}</span>`).join('')}
+      </div>
+      <div class="chart-container">
+        <canvas id="cmpChart" role="img" aria-label="Bar chart comparing page faults of FIFO, LRU, Optimal and LFU">
+          Faults: FIFO ${results.fifo.faults}, LRU ${results.lru.faults}, Optimal ${results.optimal.faults}, LFU ${results.lfu.faults}
+        </canvas>
+      </div>
+    </div>
+  </div>`;
+
+  document.getElementById('output').innerHTML = html;
+
+  if (cmpChart) { cmpChart.destroy(); cmpChart = null; }
+  cmpChart = new Chart(document.getElementById('cmpChart'), {
+    type: 'bar',
+    data: {
+      labels: ALGOS.map(a => ALGO_NAMES[a]),
+      datasets: [
+        {
+          label: 'Page Faults',
+          data: ALGOS.map(a => results[a].faults),
+          backgroundColor: ALGOS.map(a => ALGO_COLORS[a]),
+          borderRadius: 6, borderSkipped: false,
+        },
+        {
+          label: 'Page Hits',
+          data: ALGOS.map(a => results[a].hits),
+          backgroundColor: ALGOS.map(a => ALGO_COLORS[a]+'44'),
+          borderColor: ALGOS.map(a => ALGO_COLORS[a]),
+          borderWidth: 1,
+          borderRadius: 6, borderSkipped: false,
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: {
+          beginAtZero: true, ticks: { stepSize: 1, color: '#4e5a72', font: { family: 'JetBrains Mono', size: 11 } },
+          grid: { color: 'rgba(255,255,255,0.04)' }, border: { color: 'rgba(255,255,255,0.07)' }
+        },
+        x: {
+          ticks: { color: '#8892aa', font: { family: 'JetBrains Mono', size: 12, weight: '500' } },
+          grid: { display: false }, border: { color: 'rgba(255,255,255,0.07)' }
+        }
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>
